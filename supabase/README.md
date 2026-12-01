@@ -30,6 +30,9 @@ The app shows friendlier names for the stored roles. They are the same roles; on
 | `god_admin` (`profiles.org_role`) | HR |
 | `admin` (`team_memberships.role`) | Manager |
 | `employee` | Employee |
+| `viewer` (`profiles.org_role`) | Viewer |
+
+A Viewer (`migrations/202611300001_viewer_accounts.sql`) sees only the Calendar, with no sidebar. `who_is_off()` gives a Viewer approved time off only, with no leave type or holiday, so every bar is a plain gray "Off". A Viewer is on no team and takes no time off: triggers refuse a team membership or a request for one, and turning someone into a Viewer removes their memberships. Viewers are left out of `who_is_off()` and `team_directory()` for everyone. Only HR sets the role or creates a Viewer through `employee-access`.
 
 Only the labels changed, on 2026-09-28. SQL names such as `is_god_admin()` and the `god_*`/`team_*` stamp columns keep the old names, and some database error text still says "god admin"; the frontend rewords it to HR when it shows the message.
 

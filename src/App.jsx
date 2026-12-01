@@ -20,6 +20,9 @@ import { MyRequests } from "./pages/MyRequests.jsx";
 import { canApprove } from "./utils/constants.jsx";
 import { Approvals } from "./pages/Approvals.jsx";
 import { isGodAdmin } from "./utils/constants.jsx";
+import { isViewer } from "./utils/constants.jsx";
+// A Viewer has only the Calendar.
+export const takesTimeOff = (role) => !isViewer(role);
 import { Profile } from "./pages/Profile.jsx";
 import { DEMO_MODE } from "./data/dataSource.jsx";
 export const Reports = React.lazy(() => import("./pages/Reports.jsx"));
@@ -64,12 +67,12 @@ export function WelcomeRoute() {
     <Welcome signInRequired={!0} />
   );
 }
-export function RoleGuard({ allow: allow, children: children }) {
+export function RoleGuard({ allow: allow, to = "/", children: children }) {
   const n = useCurrentUser();
   return allow(n == null ? void 0 : n.role) ? (
     children
   ) : (
-    <Vendor_Navigate to="/" replace={!0} />
+    <Vendor_Navigate to={to} replace={!0} />
   );
 }
 export function App() {
@@ -95,9 +98,23 @@ export function App() {
                 </AuthGuard>
               }
             >
-              <Vendor_Route index={!0} element={<Dashboard />} />
+              <Vendor_Route
+                index={!0}
+                element={
+                  <RoleGuard allow={takesTimeOff} to="/calendar">
+                    <Dashboard />
+                  </RoleGuard>
+                }
+              />
               <Vendor_Route path="calendar" element={<CalendarPage />} />
-              <Vendor_Route path="requests" element={<MyRequests />} />
+              <Vendor_Route
+                path="requests"
+                element={
+                  <RoleGuard allow={takesTimeOff}>
+                    <MyRequests />
+                  </RoleGuard>
+                }
+              />
               <Vendor_Route
                 path="approvals"
                 element={
@@ -131,7 +148,14 @@ export function App() {
                   </RoleGuard>
                 }
               />
-              <Vendor_Route path="profile" element={<Profile />} />
+              <Vendor_Route
+                path="profile"
+                element={
+                  <RoleGuard allow={takesTimeOff}>
+                    <Profile />
+                  </RoleGuard>
+                }
+              />
             </Vendor_Route>
             <Vendor_Route
               path="*"

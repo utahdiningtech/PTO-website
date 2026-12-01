@@ -1,19 +1,24 @@
 import React from "react";
 import { Modal } from "../ui/Modal.jsx";
 import { RequestForm } from "./RequestForm.jsx";
+import { useCurrentUser } from "../../context/AuthContext.jsx";
+import { isViewer } from "../../utils/constants.jsx";
 export const RequestModalContext = React.createContext(null);
 export function RequestModalProvider({ children: children }) {
+  // A Viewer takes no time off, so nothing opens the request form for them.
+  const viewer = isViewer(useCurrentUser()?.role);
   const [t, n] = React.useState({
       open: !1,
       prefill: {},
     }),
     r = React.useCallback(
       (i = {}) =>
+        viewer ||
         n({
           open: !0,
           prefill: i,
         }),
-      [],
+      [viewer],
     ),
     s = React.useCallback(
       () =>

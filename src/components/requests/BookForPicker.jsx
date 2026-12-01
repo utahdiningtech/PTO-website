@@ -52,7 +52,11 @@ export function BookForPicker({ viewer, value, onChange }) {
   }, [open]);
 
   const people = React.useMemo(
-      () => users.filter((u) => u.isActive !== false && u.id !== viewer.id),
+      // A Viewer account takes no time off, so HR cannot book for one.
+      () =>
+        users.filter(
+          (u) => u.isActive !== false && u.id !== viewer.id && u.role !== "viewer",
+        ),
       [users, viewer.id],
     ),
     teamName = (u) => teamById(u.team)?.name ?? null,

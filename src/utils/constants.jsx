@@ -13,6 +13,10 @@ export const ROLE_META = {
     label: "Employee",
     tone: "neutral",
   },
+  viewer: {
+    label: "Viewer",
+    tone: "neutral",
+  },
 };
 export const DEFAULT_NORMAL_DAYS_OFF = [0, 6];
 // Names come straight off a profile row, where the column can be null, and a `= ""` default only
@@ -38,6 +42,16 @@ export const avatarColors = (e = "") => {
 };
 export const canApprove = (e) => e === "admin" || e === "god_admin";
 export const isGodAdmin = (e) => e === "god_admin";
+// org_role 'viewer': sees who is off on the Dashboard and Calendar, as plain bars, and nothing else.
+export const isViewer = (e) => e === "viewer";
+// The leave type of a bar a Viewer sees: who_is_off() hides the real one from them.
+export const OFF_TYPE_ID = "off";
+export const OFF_TYPE = {
+  id: OFF_TYPE_ID,
+  name: "Off",
+  color: "var(--c-ink-mute)",
+  isActive: true,
+};
 export const belongsToTeam = (e, t) =>
   !e || !t
     ? !1

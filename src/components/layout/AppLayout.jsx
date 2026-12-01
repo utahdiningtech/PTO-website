@@ -12,6 +12,7 @@ import { Settings as Vendor_Settings } from "lucide-react";
 import { LogOut as Vendor_LogOut } from "lucide-react";
 import { Avatar } from "../ui/Avatar.jsx";
 import { isGodAdmin } from "../../utils/constants.jsx";
+import { isViewer } from "../../utils/constants.jsx";
 import { RolePill } from "../ui/RolePill.jsx";
 import { useRequestModal } from "../requests/RequestModalProvider.jsx";
 import { Button } from "../ui/Button.jsx";
@@ -37,7 +38,7 @@ export function AccountMenu() {
     l = React.useRef(null),
     u = React.useRef([]),
     h = [
-      {
+      !isViewer(e?.role) && {
         key: "profile",
         label: "My profile",
         icon: Vendor_User,
@@ -184,7 +185,9 @@ export function AccountMenu() {
   );
 }
 export function TopBar({ title: title, subtitle: subtitle }) {
-  const { openRequest: openRequest } = useRequestModal();
+  const { openRequest: openRequest } = useRequestModal(),
+    // A Viewer takes no time off.
+    canRequest = !isViewer(useCurrentUser()?.role);
   return (
     <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2.5 border-b border-line bg-card px-4 sm:gap-3 sm:px-6">
       <div className="min-w-0 flex-1">
@@ -195,24 +198,28 @@ export function TopBar({ title: title, subtitle: subtitle }) {
           <p className="truncate text-[13px] text-ink-mute">{subtitle}</p>
         )}
       </div>
-      <Button
-        variant="primary"
-        size="sm"
-        onClick={() => openRequest()}
-        className="hidden sm:inline-flex"
-      >
-        <Vendor_Plus size={16} />
-        {" New Request"}
-      </Button>
-      <Button
-        variant="primary"
-        size="icon"
-        onClick={() => openRequest()}
-        className="sm:hidden"
-        aria-label="New request"
-      >
-        <Vendor_Plus size={18} />
-      </Button>
+      {canRequest && (
+        <>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => openRequest()}
+            className="hidden sm:inline-flex"
+          >
+            <Vendor_Plus size={16} />
+            {" New Request"}
+          </Button>
+          <Button
+            variant="primary"
+            size="icon"
+            onClick={() => openRequest()}
+            className="sm:hidden"
+            aria-label="New request"
+          >
+            <Vendor_Plus size={18} />
+          </Button>
+        </>
+      )}
       <AccountMenu />
     </header>
   );
@@ -268,6 +275,8 @@ export function AppLayout() {
         return p;
       }),
     s = useCurrentUser(),
+    // A Viewer has the Calendar alone: no sidebar and no bottom navigation.
+    viewer = isViewer(s?.role),
     { pendingForApprover: pendingForApprover } = useDataSource(),
     { users: catalogUsers } = useCatalog(),
     { data: pending = [] } = useResource(
@@ -326,10 +335,12 @@ export function AppLayout() {
       .slice(0, 5);
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
-      <Sidebar collapsed={t} onSetCollapsed={r} />
+      {viewer || <Sidebar collapsed={t} onSetCollapsed={r} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={u.title} subtitle={u.subtitle} />
-        <main className="scrollbar-slim flex flex-1 flex-col overflow-y-auto pb-20 md:pb-0">
+        <main
+          className={`scrollbar-slim flex flex-1 flex-col overflow-y-auto ${viewer ? "" : "pb-20 md:pb-0"}`}
+        >
           <div
             className="mx-auto flex w-full min-h-0 max-w-[1380px] flex-1 flex-col animate-page-in p-5 sm:p-8"
             key={pathname}
@@ -340,6 +351,7 @@ export function AppLayout() {
           </div>
         </main>
       </div>
+      {viewer || (
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
         {h.map((LocalComponent_d) => (
           <Vendor_NavLink
@@ -366,6 +378,7 @@ export function AppLayout() {
           </Vendor_NavLink>
         ))}
       </nav>
+      )}
     </div>
   );
 }

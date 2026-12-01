@@ -87,7 +87,8 @@ export function DayCell({
     y = Vendor_isSameMonth(date, monthDate),
     g = toISO(date),
     k = g === todayIso,
-    v = g < todayIso,
+    // Past days, and every day when nothing can be requested, are inert.
+    v = g < todayIso || onEmptyClick == null,
     m = date.getDay(),
     x = m === 0 || m === 6,
     b = highlight && requestIncludesDay(highlight, g),
@@ -372,7 +373,7 @@ export function WeekView({
           const v = toISO(g),
             m = y[k],
             x = v === todayIso,
-            b = v < todayIso,
+            b = v < todayIso || onEmptyClick == null,
             N = g.getDay() === 0 || g.getDay() === 6,
             _ = holidays.find((T) => T.date === v),
             j = m.blackout,

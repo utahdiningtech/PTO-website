@@ -489,9 +489,10 @@ const undoDates = [];
 test("stamp facts answer the slot questions the same way for every viewer who can see the request", async () => {
   // as() leaves the session as `authenticated`; seeding needs the owner back.
   await db.exec(
-    `reset role;insert into auth.users values('${fEmp}'),('${fLead}'),('${fGod}'),('${fOutsider}');insert into profiles(id,name,email,org_role,password_setup_required) values('${fEmp}','Facts Employee','fe@example.test','member',false),('${fLead}','Facts Lead','fl@example.test','member',false),('${fGod}','Facts God','fg@example.test','god_admin',false),('${fOutsider}','Facts Outsider','fo@example.test','member',false);insert into teams(id,name) values('${fTeam}','Facts Team');insert into team_memberships(team_id,user_id) values('${fTeam}','${fEmp}');insert into team_memberships(team_id,user_id,role) values('${fTeam}','${fLead}','admin');insert into pto_grants values('${fEmp}','${type}',extract(year from current_date)::integer,10);`,
+    `reset role;insert into auth.users values('${fEmp}'),('${fLead}'),('${fGod}'),('${fOutsider}');insert into profiles(id,name,email,org_role,password_setup_required) values('${fEmp}','Facts Employee','fe@example.test','member',false),('${fLead}','Facts Lead','fl@example.test','member',false),('${fGod}','Facts God','fg@example.test','god_admin',false),('${fOutsider}','Facts Outsider','fo@example.test','member',false);insert into teams(id,name) values('${fTeam}','Facts Team');insert into team_memberships(team_id,user_id) values('${fTeam}','${fEmp}');insert into team_memberships(team_id,user_id,role) values('${fTeam}','${fLead}','admin');insert into pto_grants values('${fEmp}','${type}',extract(year from current_date)::integer,10),('${fEmp}','${type}',extract(year from current_date)::integer+1,10);`,
   );
-  // Far enough out to clear the blackout an earlier test put on dates[2].
+  // Far enough out to clear the blackout an earlier test put on dates[2]. From mid-November on,
+  // that date falls in next year, so the seed above grants next year too.
   const far = (
     await db.query(
       "select d::date::text as day from generate_series(current_date+45,current_date+60,interval '1 day') d where extract(dow from d) between 1 and 5 order by d limit 1",
@@ -1046,4 +1047,155 @@ test("a deactivated account cannot read who's off or the directory", async () =>
     { proname: "team_directory", pub: false },
     { proname: "who_is_off", pub: false },
   ]);
+});
+
+// Viewer accounts see who is off as plain bars and nothing else.
+const vV = "00000000-0000-0000-0000-0000000000f1",
+  vRequest = "00000000-0000-0000-0000-0000000000f2";
+test("viewer: setup, and HR turning someone into a Viewer takes them off their teams", async () => {
+  await db.exec(
+    `reset role;insert into auth.users values('${vV}');
+     insert into profiles(id,name,email,org_role,password_setup_required,is_active) values
+       ('${vV}','Vi Viewer','vi@example.test','member',false,true);
+     insert into team_memberships(team_id,user_id) values('${wTeamA}','${vV}');
+     insert into requests(id,requester_id,status) values('${vRequest}','${vV}','approved');
+     insert into request_lines(request_id,pto_type_id,start_date,end_date) values
+       ('${vRequest}','${type}','2040-03-05','2040-03-05');`,
+  );
+  await assert.rejects(
+    as(wA, "select set_profile_org_role($1,'viewer')", [vV]),
+    /Only a God Admin/,
+  );
+  await assert.rejects(
+    as(admin, "select set_profile_org_role($1,'boss')", [vV]),
+    /must be member, god_admin or viewer/,
+  );
+  await as(admin, "select set_profile_org_role($1,'viewer')", [vV]);
+  await db.exec("reset role");
+  assert.equal(
+    (await db.query("select org_role from profiles where id=$1", [vV])).rows[0]
+      .org_role,
+    "viewer",
+  );
+  assert.equal(
+    (await db.query("select * from team_memberships where user_id=$1", [vV]))
+      .rows.length,
+    0,
+  );
+});
+test("a Viewer sees approved time off only, with no leave type or holiday", async () => {
+  const rows = (
+    await as(
+      vV,
+      "select * from who_is_off() where requester_id=$1 order by start_date",
+      [wB],
+    )
+  ).rows;
+  assert.deepEqual(
+    rows.map((r) => [r.request_id, r.status, r.pto_type_id, r.holiday_id, r.holiday_name]),
+    [[wRequest.approved, "approved", null, null, null]],
+  );
+  // The directory still names everyone else.
+  assert.ok(
+    (await as(vV, "select id from team_directory()")).rows.some((r) => r.id === wB),
+  );
+});
+test("a Viewer is on nobody's timeline or roster", async () => {
+  assert.equal(
+    (await as(wA, "select * from who_is_off() where requester_id=$1", [vV])).rows
+      .length,
+    0,
+  );
+  assert.equal(
+    (await as(wA, "select * from team_directory() where id=$1", [vV])).rows.length,
+    0,
+  );
+  // Everyone else still gets leave types.
+  assert.equal(
+    (await as(wA, "select pto_type_id from who_is_off() where request_id=$1", [
+      wRequest.approved,
+    ])).rows[0].pto_type_id,
+    type,
+  );
+});
+test("a Viewer cannot take time off or join a team", async () => {
+  await assert.rejects(
+    as(vV, "select submit_request(null,$1::jsonb)", [
+      JSON.stringify([{ type_id: type, start: dates[0], end: dates[0] }]),
+    ]),
+    /Viewer account cannot have time off/,
+  );
+  await db.exec("reset role");
+  await assert.rejects(
+    db.query("insert into team_memberships(team_id,user_id) values($1,$2)", [
+      wTeamA,
+      vV,
+    ]),
+    /Viewer account cannot belong to a team/,
+  );
+  await assert.rejects(
+    db.query("update profiles set org_role='boss' where id=$1", [vV]),
+    /check/,
+  );
+});
+// Self-approvers: an HR account with profiles.self_approves books its own time off, past dates
+// included, and it is approved at once with their own stamp. Reuses the HR booking cast.
+test("self-approver: setup", async () => {
+  await db.exec(
+    `reset role;select set_config('request.jwt.claim.sub','',false);
+     update profiles set self_approves = true where id = '${hHr}';
+     insert into pto_grants
+       select '${hHr}', '${type}', y, 5
+       from generate_series(extract(year from current_date)::integer-1, extract(year from current_date)::integer+1) y
+     on conflict do nothing;`,
+  );
+});
+test("a self-approver's own past booking is approved at once with their own stamp", async () => {
+  const id = (
+    await book(hHr, [{ type_id: type, start: hPast[0], end: hPast[0] }])
+  ).rows[0].ids[0];
+  const row = (
+    await as(
+      hHr,
+      "select status,requester_id,god_stamp_by,team_stamp_by from requests where id=$1",
+      [id],
+    )
+  ).rows[0];
+  assert.deepEqual(row, {
+    status: "approved",
+    requester_id: hHr,
+    god_stamp_by: hHr,
+    team_stamp_by: null,
+  });
+  // HR does not see "booked by HR" on their own booking.
+  assert.equal(
+    (await as(admin, "select booked_by_name from request_stamp_facts($1)", [id]))
+      .rows[0].booked_by_name,
+    null,
+  );
+});
+test("other HR accounts still cannot book their own time off", async () => {
+  await assert.rejects(
+    as(admin, "select book_requests_for($1,$2::jsonb)", [
+      admin,
+      JSON.stringify([{ type_id: type, start: hFuture[1], end: hFuture[1] }]),
+    ]),
+    /normal request for your own/,
+  );
+});
+test("a signed-in session cannot change the self-approve or hidden flags", async () => {
+  await db.exec(
+    `reset role;select set_config('request.jwt.claim.sub','${admin}',false)`,
+  );
+  await assert.rejects(
+    db.query("update profiles set self_approves = true where id=$1", [admin]),
+    /only be changed in the database/,
+  );
+  await assert.rejects(
+    db.query("update profiles set hidden_from_teams = true where id=$1", [hEmp]),
+    /only be changed in the database/,
+  );
+  // Other profile changes still go through.
+  await db.query("update profiles set name = name where id=$1", [hEmp]);
+  await db.exec("select set_config('request.jwt.claim.sub','',false)");
 });

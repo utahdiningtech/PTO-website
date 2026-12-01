@@ -1123,7 +1123,17 @@ export function TeamSettings({
     s = p ? r.teams : r.teams.filter((b) => r.isTeamAdmin(a.id, b.id)),
     // HR sees and manages everything, so they are never assigned to a team - including
     // yourself. add_team_memberships rejects them, so never offer one in the picker.
-    d = r.people.filter((b) => b.orgRole !== "god_admin");
+    d = r.people.filter(
+      (b) =>
+        b.orgRole !== "god_admin" &&
+        b.orgRole !== "viewer" &&
+        b.isActive !== false &&
+        !b.hiddenFromTeams,
+    ),
+    // Team settings leave out deactivated accounts and hidden ones (the owner's own accounts) from
+    // every member list and count. The memberships stay as they are.
+    shownMembersOf = (teamId) =>
+      r.membersOf(teamId).filter((b) => b.isActive !== false && !b.hiddenFromTeams);
   React.useEffect(() => {
     openTeamId &&
       (s.some((b) => b.id === openTeamId) &&
@@ -1251,7 +1261,7 @@ export function TeamSettings({
       ) : (
         <div className="grid items-start gap-3 sm:grid-cols-2">
           {s.map((b) => {
-            const w = r.membersOf(b.id),
+            const w = shownMembersOf(b.id),
               T = w.filter((O) => O.role === "admin");
             return (
               <button
@@ -1299,7 +1309,7 @@ export function TeamSettings({
         open={!!u}
         mode={(u == null ? void 0 : u.mode) || "edit"}
         team={D}
-        members={D ? r.membersOf(D.id) : []}
+        members={D ? shownMembersOf(D.id) : []}
         assignablePeople={d}
         currentUser={a}
         today={o}
@@ -1431,6 +1441,8 @@ export function PeopleSettings() {
     [d, f] = React.useState(""),
     [x, j] = React.useState(null),
     [k, m] = React.useState(!1),
+    // Deactivated and hidden accounts (the owner's own) stay out of the list until asked for.
+    [showHidden, setShowHidden] = React.useState(!1),
     g = isGodAdmin(t.role),
     A = React.useMemo(
       () => new Set(g ? a.teams.map((c) => c.id) : a.adminTeamIds(t.id)),
@@ -1616,8 +1628,8 @@ export function PeopleSettings() {
         return await a.addPerson({
           name: c.name,
           email: c.email,
-          orgRole: c.godAdmin ? "god_admin" : "member",
-          teamId: c.godAdmin ? null : c.teamId || null,
+          orgRole: c.orgRole,
+          teamId: c.orgRole === "member" ? c.teamId || null : null,
           teamRole: c.teamRole,
         });
       } catch (v) {
@@ -1658,10 +1670,14 @@ export function PeopleSettings() {
       ? a.people
       : a.people.filter((c) => a.teamsOf(c.id).some((v) => N(v.team.id))),
     be = d.trim().toLowerCase(),
+    // Hidden by the saved state, so someone toggled off now stays until the next load.
+    isHiddenPerson = (c) => c.isActive === !1 || !!c.hiddenFromTeams,
+    hiddenCount = He.filter(isHiddenPerson).length,
     // Deactivated people sink to the bottom as soon as they are toggled off.
     re = He.filter(
       (c) =>
-        c.name.toLowerCase().includes(be) || c.email.toLowerCase().includes(be),
+        (showHidden || !isHiddenPerson(c)) &&
+        (c.name.toLowerCase().includes(be) || c.email.toLowerCase().includes(be)),
     ).sort(
       (c, v) => Number(h.active[c.id] === !1) - Number(h.active[v.id] === !1),
     ),
@@ -1712,6 +1728,15 @@ export function PeopleSettings() {
             className="w-full rounded-btn border border-line bg-card py-2 pl-9 pr-3 text-sm text-ink placeholder:text-ink-mute focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
         </div>
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHidden((v) => !v)}
+            className="shrink-0 text-xs font-medium text-ink-mute hover:text-ink hover:underline"
+          >
+            {showHidden ? `Hide ${hiddenCount} again` : `Show hidden (${hiddenCount})`}
+          </button>
+        )}
         <span className="shrink-0 text-xs font-medium tabular text-ink-mute">
           {re.length} {re.length === 1 ? "person" : "people"}
         </span>
@@ -1853,6 +1878,9 @@ export function PersonListRow({
               {person.name}
             </span>
             {h && <RolePill role="god_admin" size="xs" />}
+            {person.orgRole === "viewer" && (
+              <RolePill role="viewer" size="xs" />
+            )}
           </div>
           <span className="block truncate text-xs text-ink-mute">
             {person.email}
@@ -1860,7 +1888,13 @@ export function PersonListRow({
         </div>
         <div className="hidden w-52 shrink-0 lg:block">
           <span className="eyebrow block">{"Teams"}</span>
-          <PersonTeamTags teams={teams} isGod={h} />
+          {person.orgRole === "viewer" ? (
+            <span className="mt-0.5 block text-[13px] text-ink-mute">
+              {"View only"}
+            </span>
+          ) : (
+            <PersonTeamTags teams={teams} isGod={h} />
+          )}
         </div>
         <div className="hidden shrink-0 2xl:block">
           <span className="eyebrow block">{"Days off"}</span>
@@ -2014,6 +2048,8 @@ export function PersonSettingsDrawer({
       0,
     ),
     D = person.orgRole === "god_admin",
+    // A Viewer has no team, no days off and no grants; they only see who is off.
+    viewer = person.orgRole === "viewer",
     [_, b] = React.useState(!1),
     [w, T] = React.useState(!1),
     [O, H] = React.useState(null),
@@ -2114,6 +2150,9 @@ export function PersonSettingsDrawer({
               >
                 <option value="member">{"Member (belongs to teams)"}</option>
                 <option value="god_admin">{"HR (all teams)"}</option>
+                <option value="viewer">
+                  {"Viewer (sees who is off, nothing else)"}
+                </option>
               </SettingsSelect>
             </SettingsField>
           ) : (
@@ -2128,6 +2167,12 @@ export function PersonSettingsDrawer({
             <p className="rounded-btn border border-dashed border-line px-3 py-2.5 text-[12px] text-ink-mute">
               {
                 "Over all teams. HR sees and manages everything, so HR people aren’t assigned to individual teams."
+              }
+            </p>
+          ) : viewer ? (
+            <p className="rounded-btn border border-dashed border-line px-3 py-2.5 text-[12px] text-ink-mute">
+              {
+                "Sees the Calendar only, with each person’s time off as a gray bar. No leave types, notes or pending requests. A Viewer is on no team and takes no time off."
               }
             </p>
           ) : (
@@ -2145,7 +2190,9 @@ export function PersonSettingsDrawer({
               <p className="text-sm font-medium text-ink">{"Account active"}</p>
               <p className="text-xs text-ink-mute">
                 {active
-                  ? "Can sign in and request time off."
+                  ? viewer
+                    ? "Can sign in and see who is off."
+                    : "Can sign in and request time off."
                   : "Access suspended; keeps their history."}
               </p>
             </div>
@@ -2223,6 +2270,8 @@ export function PersonSettingsDrawer({
           )}
         </div>
       </section>
+      {viewer || (
+      <>
       <section>
         <h3 className="eyebrow mb-2.5">{"Normal days off"}</h3>
         <div className="flex gap-1.5">
@@ -2305,6 +2354,8 @@ export function PersonSettingsDrawer({
           {" days in all. Next year starts from this year’s amounts unless changed here."}
         </p>
       </section>
+      </>
+      )}
     </div>
   );
 }
@@ -2446,7 +2497,9 @@ export function NewEmployeeForm({
 }) {
   const [r, p] = React.useState(""),
     [u, l] = React.useState(""),
-    [h, s] = React.useState(!1),
+    // "member", "god_admin" (HR) or "viewer". Only HR picks anything but member.
+    [orgRole, setOrgRole] = React.useState("member"),
+    h = orgRole !== "member",
     [d, f] = React.useState(defaultTeamId || ""),
     [x, j] = React.useState("employee"),
     [k, m] = React.useState(null),
@@ -2469,7 +2522,7 @@ export function NewEmployeeForm({
         const N = await onAdd({
           name: r,
           email: u,
-          godAdmin: h,
+          orgRole: orgRole,
           teamId: h ? "" : d,
           teamRole: x,
         });
@@ -2492,12 +2545,18 @@ export function NewEmployeeForm({
         />
       </SettingsField>
       {god && (
-        <LabeledToggle
-          label="HR"
-          hint="Over all teams. Skips team assignment."
-          checked={h}
-          onChange={s}
-        />
+        <SettingsField label="Account type">
+          <SettingsSelect
+            value={orgRole}
+            onChange={(N) => setOrgRole(N.target.value)}
+          >
+            <option value="member">{"Member (belongs to teams)"}</option>
+            <option value="god_admin">{"HR (all teams, skips team)"}</option>
+            <option value="viewer">
+              {"Viewer (sees who is off, nothing else)"}
+            </option>
+          </SettingsSelect>
+        </SettingsField>
       )}
       {!h && (
         <div className="grid grid-cols-2 gap-3">

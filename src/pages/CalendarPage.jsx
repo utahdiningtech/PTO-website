@@ -10,6 +10,7 @@ import { CalendarDays as Vendor_CalendarDays } from "lucide-react";
 import { Ban as Vendor_Ban } from "lucide-react";
 import { Avatar } from "../components/ui/Avatar.jsx";
 import { firstName } from "../utils/constants.jsx";
+import { isViewer } from "../utils/constants.jsx";
 import { PtoTypePill } from "../components/requests/RequestDetailModal.jsx";
 import { StatusChip } from "../components/requests/RequestDetailModal.jsx";
 import { Users as Vendor_Users } from "lucide-react";
@@ -117,6 +118,7 @@ export function MobileCalendar({
   onChipClick: onChipClick,
   highlight: highlight,
   hasActiveFilters = !1,
+  viewOnly = !1,
 }) {
   const {
       ptoTypes: ptoTypes,
@@ -189,7 +191,9 @@ export function MobileCalendar({
                     ? "Today"
                     : m.isPast
                       ? "Past day"
-                      : "Open for requests"}
+                      : viewOnly
+                        ? "No one is off"
+                        : "Open for requests"}
             </p>
           </div>
           <span
@@ -277,11 +281,13 @@ export function MobileCalendar({
                         </span>
                       </span>
                     </span>
-                    <StatusChip
-                      status={x.status}
-                      size="xs"
-                      className="shrink-0"
-                    />
+                    {viewOnly || (
+                      <StatusChip
+                        status={x.status}
+                        size="xs"
+                        className="shrink-0"
+                      />
+                    )}
                   </button>
                 </li>
               );
@@ -304,7 +310,7 @@ export function MobileCalendar({
             </div>
           </div>
         )}
-        {!m.isPast && !m.blackout && (
+        {!viewOnly && !m.isPast && !m.blackout && (
           <div className="border-t border-line-soft bg-panel/25 px-4 py-3">
             <Button
               variant="outline"
@@ -392,12 +398,23 @@ export function CalendarPage() {
     [V, he] = React.useState(null),
     K = useVersion(),
     A = useBumpVersion(),
-    [fe, ye] = Vendor_useSearchParams();
+    [fe, ye] = Vendor_useSearchParams(),
+    // A Viewer sees gray "Off" bars only: no leave types, statuses, filters or requests.
+    viewer = isViewer(e.role),
+    requestDay = viewer
+      ? void 0
+      : (O) => {
+          toISO(O) >= t &&
+            openRequest({
+              start: toISO(O),
+              end: toISO(O),
+            });
+        };
   const { data: f = null } = useResource(
     ["calendar-requests"],
     async () => {
       const [requests, offRequests, directory] = await Promise.all([
-        getRequests(),
+        viewer ? [] : getRequests(),
         whoIsOff(),
         teamDirectory(),
       ]);
@@ -484,7 +501,9 @@ export function CalendarPage() {
         return I !== "all" && te.userId !== I
           ? []
           : E.has(te.status)
-            ? lineEntriesForRequest(te).filter((jn) => S.has(jn.type))
+            ? lineEntriesForRequest(te).filter(
+                (jn) => viewer || S.has(jn.type),
+              )
             : [];
       });
       return (
@@ -493,7 +512,7 @@ export function CalendarPage() {
           O.push(...lineEntriesForRequest(Y)),
         O
       );
-    }, [Q, e, C, I, S, E, Y]),
+    }, [Q, e, C, I, S, E, Y, viewer]),
     Mt = React.useMemo(
       () =>
         ve ? [ve] : C === "all" ? users : users.filter((O) => O.team === C),
@@ -737,6 +756,7 @@ export function CalendarPage() {
               ariaLabel="Filter by team"
             />
             <PersonPicker people={ee} value={I} onChange={D} />
+            {viewer || (
             <Button
               variant={q ? "navy" : "outline"}
               size="sm"
@@ -751,9 +771,10 @@ export function CalendarPage() {
                 </span>
               )}
             </Button>
+            )}
           </div>
         </div>
-        {q && (
+        {q && !viewer && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-line bg-card px-4 py-3 shadow-card animate-fade-up">
             <FilterGroup label="Type">
               {ptoTypes.map((O) => (
@@ -797,6 +818,7 @@ export function CalendarPage() {
             onChipClick={Ea}
             highlight={Y}
             hasActiveFilters={F > 0 || I !== "all"}
+            viewOnly={viewer}
           />
         </div>
         <div
@@ -811,13 +833,7 @@ export function CalendarPage() {
               todayIso={t}
               highlight={Y}
               onChipClick={Ea}
-              onEmptyClick={(O) => {
-                toISO(O) >= t &&
-                  openRequest({
-                    start: toISO(O),
-                    end: toISO(O),
-                  });
-              }}
+              onEmptyClick={requestDay}
               coverageByDay={be}
             />
           )}
@@ -830,13 +846,7 @@ export function CalendarPage() {
                 todayIso={t}
                 highlight={Y}
                 onChipClick={Ea}
-                onEmptyClick={(O) => {
-                  toISO(O) >= t &&
-                    openRequest({
-                      start: toISO(O),
-                      end: toISO(O),
-                    });
-                }}
+                onEmptyClick={requestDay}
                 coverageByDay={be}
               />
             </div>
@@ -855,9 +865,11 @@ export function CalendarPage() {
             </div>
           )}
         </div>
-        <div className="hidden sm:block">
-          <CalendarLegend />
-        </div>
+        {viewer || (
+          <div className="hidden sm:block">
+            <CalendarLegend />
+          </div>
+        )}
         <RequestDetailModal
           requestId={P}
           open={!!P}
@@ -875,8 +887,12 @@ export function CalendarPage() {
                       <span className="flex-1 text-sm font-medium text-ink">
                         {name}
                       </span>
-                      <PtoTypePill typeId={O.type} size="xs" />
-                      <StatusChip status={O.status} size="xs" />
+                      {viewer || (
+                        <>
+                          <PtoTypePill typeId={O.type} size="xs" />
+                          <StatusChip status={O.status} size="xs" />
+                        </>
+                      )}
                     </>
                   );
                 return (

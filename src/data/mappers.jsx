@@ -1,3 +1,4 @@
+import { OFF_TYPE_ID } from "../utils/constants.jsx";
 import { friendlyError } from "../utils/errors.jsx";
 export const REQUEST_SELECT = "*, request_lines(*)";
 export const PROFILE_SELECT =
@@ -76,7 +77,12 @@ export const mapProfile = (e) => {
     id: e.id,
     name: e.name,
     email: e.email,
-    role: e.org_role === "god_admin" ? "god_admin" : n ? "admin" : "employee",
+    role:
+      e.org_role === "god_admin" || e.org_role === "viewer"
+        ? e.org_role
+        : n
+          ? "admin"
+          : "employee",
     team: ((r = n ?? t[0]) == null ? void 0 : r.team_id) ?? null,
     memberships: t.map((s) => ({
       id: s.id,
@@ -90,6 +96,10 @@ export const mapProfile = (e) => {
     normalDaysOff: e.normal_days_off ?? [0, 6],
     isActive: e.is_active,
     passwordSetupRequired: !!e.password_setup_required,
+    // Books their own time off with any date and approves it with their own stamp.
+    selfApproves: !!e.self_approves,
+    // Left out of team settings' member lists and counts.
+    hiddenFromTeams: !!e.hidden_from_teams,
     orgRole: e.org_role,
     createdAt: e.created_at,
     updatedAt: e.updated_at,
@@ -98,6 +108,7 @@ export const mapProfile = (e) => {
 };
 // who_is_off() rows are one per request line; the calendar wants one object per request, shaped
 // like mapRequest for the fields it draws. viewOnly marks a request the viewer cannot open.
+// A Viewer gets no leave type; those lines carry OFF_TYPE_ID, drawn as a plain gray "Off" bar.
 export const mapWhoIsOff = (rows = []) => {
   const byId = new Map();
   for (const row of rows) {
@@ -113,7 +124,7 @@ export const mapWhoIsOff = (rows = []) => {
       byId.set(row.request_id, request);
     }
     request.lines.push({
-      type: row.pto_type_id,
+      type: row.pto_type_id ?? OFF_TYPE_ID,
       start: row.start_date,
       end: row.end_date,
       holidayId: row.holiday_id ?? null,

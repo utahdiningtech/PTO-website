@@ -56,6 +56,10 @@ export function RequestForm({
     ),
     s = forId,
     booking = forId !== r.id,
+    // A self-approver's own request goes through the same path as an HR booking: any past date,
+    // and the database approves it with their own stamp.
+    selfBooking = !booking && !!r.selfApproves,
+    pastOk = booking || selfBooking,
     i = useToday(),
     {
       getRequests: getRequests,
@@ -155,10 +159,10 @@ export function RequestForm({
           dateRules: dateRules,
           blackouts: blackouts,
           holidays: holidays,
-          allowPast: booking,
+          allowPast: pastOk,
           allowances: allowances,
         }),
-      [N, P, U, i, Z, ptoTypes, dateRules, blackouts, holidays, booking, allowances],
+      [N, P, U, i, Z, ptoTypes, dateRules, blackouts, holidays, pastOk, allowances],
     ),
     he = N.every((Y) => Y.type && Y.start && Y.end),
     K = he && V.ok && !sending,
@@ -230,7 +234,7 @@ export function RequestForm({
   function ye(Y) {
     if ((Y.preventDefault(), !K)) return;
     setSending(true);
-    (booking ? bookRequestsFor(forId, X) : submitRequest(X))
+    (pastOk ? bookRequestsFor(forId, X) : submitRequest(X))
       .then(() => {
         b();
         booking && rememberBookedFor(r.id, forId);
@@ -238,6 +242,10 @@ export function RequestForm({
           ? N.length === 1
             ? `Booked for ${personFirst}, ${formatDateRange(N[0].start, N[0].end)}. It's approved.`
             : `${N.length} time offs booked for ${personFirst}. They're approved.`
+          : selfBooking
+            ? N.length === 1
+              ? `Time off booked for ${formatDateRange(N[0].start, N[0].end)}. It's approved.`
+              : `${N.length} time offs booked. They're approved.`
           : N.length === 1
             ? `Request submitted for ${formatDateRange(N[0].start, N[0].end)}.`
             : `${N.length} requests submitted.`;
@@ -274,6 +282,7 @@ export function RequestForm({
     selfId: s,
     teamId: (person == null ? void 0 : person.team) ?? null,
     booking: booking,
+    pastOk: pastOk,
     personFirst: personFirst,
     allowances: allowances,
   };
@@ -371,7 +380,7 @@ export function RequestForm({
             </Button>
           )}
           <Button type="submit" variant="primary" disabled={!K}>
-            {booking
+            {pastOk
               ? N.length > 1
                 ? `Book & approve ${N.length}`
                 : "Book & approve"
@@ -418,6 +427,7 @@ export function RequestLineEditor({
       selfId: selfId,
       teamId: teamId,
       booking: booking,
+      pastOk: pastOk,
       personFirst: personFirst,
       allowances: allowances,
     } = ctx,
@@ -458,7 +468,7 @@ export function RequestLineEditor({
                 dateRules: dateRules,
                 blackouts: blackouts,
                 holidays: holidays,
-                allowPast: booking,
+                allowPast: pastOk,
                 allowances: allowances,
               }).lineResults.find((K) => K.index === index)) == null
                 ? void 0
@@ -494,7 +504,7 @@ export function RequestLineEditor({
       dateRules,
       blackouts,
       holidays,
-      booking,
+      pastOk,
       allowances,
     ]),
     E = React.useMemo(
@@ -588,7 +598,7 @@ export function RequestLineEditor({
           onChange={onChange}
           typeId={null}
           todayIso={todayIso}
-          anyPast={booking}
+          anyPast={pastOk}
           whoIsOff={booking ? `${personFirst} is` : "you are"}
           bookedDays={E}
         />
@@ -707,7 +717,9 @@ export function RequestLineEditor({
                 <h3 className="eyebrow">
                   {booking
                     ? `Note (${personFirst} will see this)`
-                    : "Note for your approver"}
+                    : pastOk
+                      ? "Note"
+                      : "Note for your approver"}
                 </h3>
                 <span className="text-[11px] text-ink-mute">{"Optional"}</span>
               </div>
@@ -722,7 +734,9 @@ export function RequestLineEditor({
                 placeholder={
                   booking
                     ? "Add context, like “Called in sick”..."
-                    : "Add context for your approver..."
+                    : pastOk
+                      ? "Add context..."
+                      : "Add context for your approver..."
                 }
                 aria-label={
                   count > 1

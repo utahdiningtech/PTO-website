@@ -842,3 +842,48 @@ test("people on no team get a No team group on the timeline, open for everyone",
   assert.equal(none.offCount, 1);
   assert.equal(data.totalOff, 1);
 });
+test("a Viewer profile keeps its role, and its who's-off lines are a gray Off type", async () => {
+  assert.equal(
+    mappers.mapProfile({ id: "v", org_role: "viewer", team_memberships: [] }).role,
+    "viewer",
+  );
+  const [request] = mappers.mapWhoIsOff([
+    {
+      request_id: "r",
+      requester_id: "u",
+      status: "approved",
+      pto_type_id: null,
+      start_date: "2026-12-01",
+      end_date: "2026-12-02",
+      holiday_id: null,
+      holiday_name: null,
+    },
+  ]);
+  assert.equal(request.lines[0].type, names.OFF_TYPE_ID);
+  assert.equal(request.viewOnly, true);
+  const { mergeWhosOff } = await server.ssrLoadModule("/src/utils/whosOff.jsx");
+  const merged = mergeWhosOff({
+    users: [
+      { id: "a", name: "Ada", role: "employee" },
+      { id: "v", name: "Vi", role: "viewer" },
+    ],
+  });
+  assert.deepEqual(
+    merged.users.map((u) => u.id),
+    ["a"],
+  );
+});
+test("a profile carries the self-approve and hidden-from-teams flags", async () => {
+  const on = mappers.mapProfile({
+    id: "n",
+    org_role: "god_admin",
+    self_approves: true,
+    hidden_from_teams: true,
+    team_memberships: [],
+  });
+  assert.equal(on.selfApproves, true);
+  assert.equal(on.hiddenFromTeams, true);
+  const off = mappers.mapProfile({ id: "e", org_role: "member", team_memberships: [] });
+  assert.equal(off.selfApproves, false);
+  assert.equal(off.hiddenFromTeams, false);
+});

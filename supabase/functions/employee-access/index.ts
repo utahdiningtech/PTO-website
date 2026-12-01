@@ -113,10 +113,12 @@ Deno.serve(async (req) => {
       return reply({ error: "Unknown action" }, 400);
     if (!body.name?.trim() || !/^\S+@\S+\.\S+$/.test(body.email ?? ""))
       return reply({ error: "Enter a name and valid email." }, 400);
-    const orgRole = body.orgRole === "god_admin" ? "god_admin" : "member";
+    // "viewer" sees who is off and nothing else. Like HR, only HR creates one, and it has no team.
+    const orgRole =
+      body.orgRole === "god_admin" || body.orgRole === "viewer" ? body.orgRole : "member";
     if (
       !god &&
-      (orgRole === "god_admin" ||
+      (orgRole !== "member" ||
         !body.teamId ||
         !(await must(caller.rpc("manages_team", { p_team_id: body.teamId }))))
     )
@@ -132,16 +134,21 @@ Deno.serve(async (req) => {
       await must(
         admin
           .from("profiles")
-          .insert({
-            id,
-            name: body.name.trim(),
-            email: body.email.trim(),
-            org_role: orgRole,
-            password_setup_required: true,
-            updated_by: user.id,
-          }),
+          // The deployed database's handle_new_user() trigger on auth.users has already made a
+          // bare profile for this id; this repo's bootstrap has none. Upserting fills in either.
+          .upsert(
+            {
+              id,
+              name: body.name.trim(),
+              email: body.email.trim(),
+              org_role: orgRole,
+              password_setup_required: true,
+              updated_by: user.id,
+            },
+            { onConflict: "id" },
+          ),
       );
-      if (body.teamId)
+      if (body.teamId && orgRole === "member")
         await must(
           admin
             .from("team_memberships")

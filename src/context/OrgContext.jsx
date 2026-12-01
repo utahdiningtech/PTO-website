@@ -124,6 +124,7 @@ export function SupabaseOrgProvider({ children: children }) {
             email: T.email,
             orgRole: T.orgRole,
             isActive: T.isActive,
+            hiddenFromTeams: !!T.hiddenFromTeams,
             normalDaysOff: T.normalDaysOff,
             updatedAt: T.updatedAt,
             updatedBy: T.updatedBy,

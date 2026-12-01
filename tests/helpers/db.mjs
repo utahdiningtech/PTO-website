@@ -18,6 +18,8 @@ export const MIGRATIONS = [
   "202610130001_remove_wellness_requests.sql",
   "202610130002_request_notifications.sql",
   "202610140001_everyone_sees_whos_off.sql",
+  "202611300001_viewer_accounts.sql",
+  "202611300002_self_approvers.sql",
 ];
 
 // Supabase Auth, reduced to what the migrations use.

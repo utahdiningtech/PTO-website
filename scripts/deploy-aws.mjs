@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Deploy targets come from .env.local so no account or resource IDs live in the repo.
@@ -43,7 +43,10 @@ function aws(...args) {
   return run("aws", args);
 }
 
+// CI (GitHub Actions) passes the values as environment variables; locally they come from .env.local.
 function envValue(name) {
+  if (process.env[name]) return process.env[name].trim();
+  if (!existsSync(".env.local")) return undefined;
   const line = readFileSync(resolve(".env.local"), "utf8")
     .split(/\r?\n/)
     .find((item) => item.startsWith(`${name}=`));
@@ -52,7 +55,7 @@ function envValue(name) {
 
 function requiredEnv(name) {
   const value = envValue(name);
-  if (!value) throw new Error(`Set ${name} in .env.local before deploying.`);
+  if (!value) throw new Error(`Set ${name} in .env.local (or the environment) before deploying.`);
   return value;
 }
 
@@ -111,7 +114,7 @@ if (deployFrontend) {
   const url = envValue("VITE_SUPABASE_URL");
   const key = envValue("VITE_SUPABASE_ANON_KEY");
   if (!url || new URL(url).hostname !== domain || !key || key.includes("fixture")) {
-    throw new Error(".env.local must point at the live CloudFront Supabase endpoint with its public anon key.");
+    throw new Error("VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must point at the live CloudFront Supabase endpoint with its public anon key.");
   }
   run(process.execPath, ["scripts/check-source.mjs"]);
   run(process.execPath, ["scripts/run-vite.mjs"]);
